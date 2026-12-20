@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Participant Sign Up · {{ app_title }}{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 560px; margin: 2rem auto;">
+  <div class="card-header">
+    <h1 class="card-title" style="font-size: 1.35rem;">Participant Sign Up</h1>
+    <span class="badge badge-success">Synthetic Data Only</span>
+  </div>
+  <p class="subtitle" style="margin-bottom: 1.25rem;">
+    Create a Participant account using minimal synthetic details (no email, phone, Aadhaar, financial, or personal address fields).
+  </p>
+
+  <form method="POST" action="{{ url_for('auth.signup') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-row" style="margin-bottom: 0.85rem;">
+      <div class="form-group">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" required minlength="3" maxlength="40"
+               value="{{ form_data.get('username', '') }}" placeholder="e.g. student_105">
+      </div>
+      <div class="form-group">
+        <label for="synthetic_student_id">Student ID (9 digits)</label>
+        <input type="text" id="synthetic_student_id" name="synthetic_student_id" class="mono"
+               inputmode="numeric" pattern="\d{9}" minlength="9" maxlength="9" required
+               title="Enter exactly 9 numeric digits (e.g. 202600105)"
+               value="{{ form_data.get('synthetic_student_id', '') }}" placeholder="e.g. 202600105">
+      </div>
+    </div>
+
+    <div class="form-row" style="margin-bottom: 0.85rem;">
+      <div class="form-group">
+        <label for="department">Department</label>
+        <input type="text" id="department" name="department" maxlength="40"
+               value="{{ form_data.get('department', 'CSE') }}" placeholder="CSE">
+      </div>
+      <div class="form-group">
+        <label for="batch">Batch</label>
+        <input type="text" id="batch" name="batch" maxlength="20"
+               value="{{ form_data.get('batch', '2026') }}" placeholder="2026">
+      </div>
+    </div>
+
+    <div class="form-row" style="margin-bottom: 1.1rem;">
+      <div class="form-group">
+        <label for="password">Password (min 8 chars)</label>
+        <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label for="confirm_password">Confirm Password</label>
+        <input type="password" id="confirm_password" name="confirm_password" required minlength="8" autocomplete="new-password">
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary" style="width: 100%;">Create Participant Account</button>
+  </form>
+
+  <div style="margin-top: 1.1rem; text-align:center; font-size:0.88rem;">
+    Already registered? <a href="{{ url_for('auth.login') }}">Back to Sign In</a>
+  </div>
+</div>
+{% endblock %}

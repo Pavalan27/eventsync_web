@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}Participant Pass · {{ app_title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Participant Workshop Pass</h1>
+    <p class="subtitle">Minimal synthetic profile ({{ user.synthetic_student_id or user.username }}) with short-lived check-in tokens.</p>
+  </div>
+  <a href="{{ url_for('main.dashboard') }}" class="btn btn-secondary">View Live Sessions</a>
+</div>
+
+<div id="part-feedback" style="display:none;" class="alert" role="status"></div>
+
+<div class="grid grid-2" style="align-items: start; margin-bottom: 1.5rem;">
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">Request / Refresh Check-In Token</h2>
+      <span class="badge badge-info">Short-Lived TTL</span>
+    </div>
+    <p class="subtitle" style="margin-bottom: 1rem;">
+      Generating a new token supersedes any previously active token for the same event so only one live token is valid at a time.
+    </p>
+    <form id="participant-code-form">
+      <div class="form-group" style="margin-bottom: 0.75rem;">
+        <label for="part-event">Workshop Event</label>
+        <select id="part-event" name="event_id" required>
+          {% for ev in events %}
+          <option value="{{ ev.id }}">{{ ev.code }} — {{ ev.title }} ({{ ev.venue }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if user.role == 'organizer' %}
+      <div class="form-group" style="margin-bottom: 0.75rem;">
+        <label for="part-student-ref">Student ID (9 digits)</label>
+        <input type="text" id="part-student-ref" name="student_ref" class="mono"
+               inputmode="numeric" pattern="\d{9}" minlength="9" maxlength="9"
+               title="Enter exactly 9 numeric digits (e.g. 202600001)"
+               placeholder="202600001" required>
+      </div>
+      {% endif %}
+      <div class="form-group" style="margin-bottom: 1rem;">
+        <label for="part-ttl">Token Validity Window</label>
+        <select id="part-ttl" name="ttl_seconds">
+          <option value="{{ default_ttl }}">Standard ({{ (default_ttl // 60) }} minutes)</option>
+          <option value="300">5 minutes (300s)</option>
+          <option value="60">1 minute (60s)</option>
+          <option value="20">20 seconds (Short Demo)</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Generate Active Check-In Pass</button>
+    </form>
+  </section>
+
+  <section class="grid" style="gap: 1rem;">
+    {% if my_codes %}
+      {% set latest = my_codes[0] %}
+      <div class="pass-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:0.82rem; text-transform:uppercase; letter-spacing:0.06em; color:#93c5fd;">
+            Latest Pass · {{ latest.event_code }}
+          </span>
+          <span class="badge {{ 'badge-success' if latest.effective_status == 'active' else 'badge-danger' }}"
+                data-expires-at="{{ latest.expires_at }}"
+                data-base-status="{{ latest.status }}">
+            {{ latest.effective_status|upper }}
+          </span>
+        </div>
+        <div class="pass-code">{{ latest.code }}</div>
+        <div style="font-size:0.9rem; color:#cbd5e1;">
+          ID: <span class="mono">{{ latest.student_ref }}</span> ({{ latest.department }} / {{ latest.batch }})
+        </div>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <h3>No check-in pass issued yet</h3>
+        <p>Select an active workshop event to generate your short-lived check-in code.</p>
+      </div>
+    {% endif %}
+  </section>
+</div>
+
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">My Issued Codes</h2>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Event</th>
+            <th>Expiry</th>
+            <th>Base Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in my_codes %}
+          <tr>
+            <td class="mono"><strong>{{ c.code }}</strong></td>
+            <td class="mono">{{ c.event_code }}</td>
+            <td>
+              <span class="badge {{ 'badge-success' if c.effective_status == 'active' else 'badge-danger' }}"
+                    data-expires-at="{{ c.expires_at }}"
+                    data-base-status="{{ c.status }}">
+                {{ c.effective_status|upper }}
+              </span>
+            </td>
+            <td class="mono">{{ c.status }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" style="color:var(--muted);">No tokens found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">My Confirmed Session Check-Ins</h2>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Ref</th>
+            <th>Session</th>
+            <th>Kiosk</th>
+            <th>Time (UTC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ci in my_checkins %}
+          <tr>
+            <td class="mono">{{ ci.checkin_ref }}</td>
+            <td><strong class="mono">{{ ci.session_code }}</strong> · {{ ci.session_title }}</td>
+            <td>{{ ci.kiosk_label }}</td>
+            <td class="mono">{{ ci.checked_in_at }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" style="color:var(--muted);">Not checked into any session yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("participant-code-form");
+  const feedback = document.getElementById("part-feedback");
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    const fd = new FormData(form);
+    fetch("/api/codes", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": window.EventSync.getCsrfToken(),
+      },
+      body: JSON.stringify(Object.fromEntries(fd.entries())),
+    })
+      .then((r) => r.json().then((d) => ({ ok: r.ok, data: d })))
+      .then((res) => {
+        feedback.style.display = "block";
+        if (res.ok) {
+          feedback.className = "alert alert-success";
+          feedback.textContent = "Generated token " + res.data.participant_code.code + ". Reloading...";
+          setTimeout(() => location.reload(), 600);
+        } else {
+          feedback.className = "alert alert-danger";
+          feedback.textContent = res.data.error || "Unable to issue code.";
+        }
+      });
+  });
+})();
+</script>
+{% endblock %}

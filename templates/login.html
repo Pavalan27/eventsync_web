@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Sign In · {{ app_title }}{% endblock %}
+
+{% block content %}
+<div class="grid grid-2" style="max-width: 920px; margin: 2rem auto; align-items: start;">
+  <section class="card">
+    <div class="card-header">
+      <h1 class="card-title" style="font-size: 1.35rem;">Role-Based Entry</h1>
+      <span class="badge badge-info">SRS 03 · Flask</span>
+    </div>
+    <p class="subtitle" style="margin-bottom: 1.25rem;">
+      Sign in with your assigned workshop role account. All routes and API endpoints enforce server-side authorization and CSRF protection.
+    </p>
+
+    <form method="POST" action="{{ url_for('auth.login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if next_url %}
+      <input type="hidden" name="next" value="{{ next_url }}">
+      {% endif %}
+
+      <div class="form-group" style="margin-bottom: 0.9rem;">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" required autocomplete="username" placeholder="e.g. organizer, kiosk_a, student_01">
+      </div>
+
+      <div class="form-group" style="margin-bottom: 0.5rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label for="password">Password</label>
+          <a href="{{ url_for('auth.forgot_password') }}" style="font-size:0.82rem; font-weight:600;">Forgot Password?</a>
+        </div>
+        <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="Enter account password">
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.75rem;">Sign In to EventSync</button>
+    </form>
+
+    <div style="margin-top: 1.15rem; padding-top: 1rem; border-top: 1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+      <span class="subtitle" style="font-size:0.88rem; margin:0;">New workshop participant?</span>
+      <a href="{{ url_for('auth.signup') }}" class="btn btn-secondary btn-sm">Create Participant Account (Sign Up)</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">Workshop Personas &amp; Privacy</h2>
+      <span class="badge badge-success">Minimal Data</span>
+    </div>
+    <div class="grid" style="gap: 0.75rem;">
+      <div style="padding: 0.75rem; background: var(--surface-alt); border-radius: 8px; border: 1px solid var(--border);">
+        <strong>1. Event Organizer</strong> <span class="badge badge-info">organizer</span>
+        <div class="subtitle" style="font-size: 0.84rem;">
+          Creates events &amp; sessions, manages seat capacities, issues/revokes short-lived check-in codes, views full audit trails, and exports synthetic attendance CSVs.
+        </div>
+      </div>
+      <div style="padding: 0.75rem; background: var(--surface-alt); border-radius: 8px; border: 1px solid var(--border);">
+        <strong>2. Volunteer Checker</strong> <span class="badge badge-warning">volunteer</span>
+        <div class="subtitle" style="font-size: 0.84rem;">
+          Operates a kiosk terminal to validate and submit participant check-ins with idempotent retry safety and live capacity feedback.
+        </div>
+      </div>
+      <div style="padding: 0.75rem; background: var(--surface-alt); border-radius: 8px; border: 1px solid var(--border);">
+        <strong>3. Participant</strong> <span class="badge badge-neutral">participant</span>
+        <div class="subtitle" style="font-size: 0.84rem;">
+          Registers with a 9-digit student ID (zero Aadhaar, health, financial, or personal address fields) and holds a short-lived check-in pass.
+        </div>
+      </div>
+      <p class="subtitle" style="font-size: 0.8rem; margin-top: 0.25rem;">
+        Local demo accounts are created via <code>python seed.py</code> (see <code>README.md</code>). No secrets are committed in source control.
+      </p>
+    </div>
+  </section>
+</div>
+{% endblock %}

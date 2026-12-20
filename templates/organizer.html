@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+{% block title %}Organizer Console · {{ app_title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Organizer Management Console</h1>
+    <p class="subtitle">Manage events, workshop sessions, seat capacities, short-lived codes, and exports.</p>
+  </div>
+  <div style="display:flex; gap:0.5rem;">
+    <a href="{{ url_for('main.export_attendance_csv') }}" class="btn btn-secondary">Export Synthetic CSV</a>
+    <a href="{{ url_for('main.audit_history') }}" class="btn btn-primary">View Audit History</a>
+  </div>
+</div>
+
+<div id="org-feedback" style="display:none;" class="alert" role="status"></div>
+
+<!-- Top Creation Row -->
+<div class="grid grid-3" style="margin-bottom: 1.5rem; align-items: start;">
+  <!-- Create Event -->
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">1. Create Workshop Event</h2>
+    </div>
+    <form id="create-event-form">
+      <div class="form-group" style="margin-bottom: 0.65rem;">
+        <label for="ev-code">Event Code</label>
+        <input type="text" id="ev-code" name="code" class="mono" placeholder="EVT-2026-B" required>
+      </div>
+      <div class="form-group" style="margin-bottom: 0.65rem;">
+        <label for="ev-title">Event Title</label>
+        <input type="text" id="ev-title" name="title" placeholder="Cloud &amp; Flask Bootcamp" required>
+      </div>
+      <div class="form-row" style="margin-bottom: 0.85rem;">
+        <div class="form-group">
+          <label for="ev-track">Track</label>
+          <input type="text" id="ev-track" name="track" value="Web Engineering">
+        </div>
+        <div class="form-group">
+          <label for="ev-venue">Venue</label>
+          <input type="text" id="ev-venue" name="venue" value="Main Auditorium">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Create Event</button>
+    </form>
+  </section>
+
+  <!-- Create Session -->
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">2. Create Session &amp; Capacity</h2>
+    </div>
+    <form id="create-session-form">
+      <div class="form-row" style="margin-bottom: 0.65rem;">
+        <div class="form-group">
+          <label for="ses-event">Parent Event</label>
+          <select id="ses-event" name="event_id" required>
+            {% for ev in events %}
+            <option value="{{ ev.id }}">{{ ev.code }} — {{ ev.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="ses-code">Session Code</label>
+          <input type="text" id="ses-code" name="code" class="mono" placeholder="SES-205" required>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom: 0.65rem;">
+        <label for="ses-title">Session Title</label>
+        <input type="text" id="ses-title" name="title" placeholder="SSE Live Streaming Lab" required>
+      </div>
+      <div class="form-row" style="margin-bottom: 0.65rem;">
+        <div class="form-group">
+          <label for="ses-room">Room</label>
+          <input type="text" id="ses-room" name="room" value="Lab 204">
+        </div>
+        <div class="form-group">
+          <label for="ses-seats">Max Seats</label>
+          <input type="number" id="ses-seats" name="max_seats" min="1" max="5000" value="30" required>
+        </div>
+        <div class="form-group">
+          <label for="ses-status">Status</label>
+          <select id="ses-status" name="status">
+            <option value="open">Open</option>
+            <option value="scheduled">Scheduled</option>
+            <option value="closed">Closed</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row" style="margin-bottom: 0.85rem;">
+        <div class="form-group">
+          <label for="ses-start">Starts At (UTC)</label>
+          <input type="datetime-local" id="ses-start" name="starts_at" required>
+        </div>
+        <div class="form-group">
+          <label for="ses-end">Ends At (UTC)</label>
+          <input type="datetime-local" id="ses-end" name="ends_at" required>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Create Session</button>
+    </form>
+  </section>
+
+  <!-- Issue Short-Lived Code -->
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">3. Issue Short-Lived Code</h2>
+      <span class="badge badge-info">Synthetic Only</span>
+    </div>
+    <form id="issue-code-form">
+      <div class="form-group" style="margin-bottom: 0.65rem;">
+        <label for="code-event">Event</label>
+        <select id="code-event" name="event_id" required>
+          {% for ev in events %}
+          <option value="{{ ev.id }}">{{ ev.code }} — {{ ev.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group" style="margin-bottom: 0.65rem;">
+        <label for="code-student-ref">Student ID (9 digits)</label>
+        <input type="text" id="code-student-ref" name="student_ref" class="mono"
+               inputmode="numeric" pattern="\d{9}" minlength="9" maxlength="9"
+               title="Enter exactly 9 numeric digits (e.g. 202600099)"
+               placeholder="202600099" required>
+      </div>
+      <div class="form-row" style="margin-bottom: 0.65rem;">
+        <div class="form-group">
+          <label for="code-dept">Department</label>
+          <input type="text" id="code-dept" name="department" value="CSE">
+        </div>
+        <div class="form-group">
+          <label for="code-batch">Batch</label>
+          <input type="text" id="code-batch" name="batch" value="2026">
+        </div>
+        <div class="form-group">
+          <label for="code-ttl">Token TTL (sec)</label>
+          <input type="number" id="code-ttl" name="ttl_seconds" min="5" max="86400" value="{{ default_ttl }}" required>
+        </div>
+      </div>
+      <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-bottom:0.85rem;">
+        <button type="button" class="btn btn-secondary btn-sm ttl-preset" data-ttl="20">20s (Expiry Demo)</button>
+        <button type="button" class="btn btn-secondary btn-sm ttl-preset" data-ttl="60">60s</button>
+        <button type="button" class="btn btn-secondary btn-sm ttl-preset" data-ttl="300">5m</button>
+        <button type="button" class="btn btn-secondary btn-sm ttl-preset" data-ttl="900">15m</button>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Issue Check-In Token</button>
+    </form>
+  </section>
+</div>
+
+<!-- Sessions Management Table -->
+<section class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h2 class="card-title">Manage Sessions &amp; Seat Capacities</h2>
+    <span class="badge badge-neutral">{{ sessions|length }} sessions</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Session</th>
+          <th>Event</th>
+          <th>Room</th>
+          <th>Occupancy</th>
+          <th>Status</th>
+          <th>Max Seats</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sessions %}
+        <tr>
+          <td><strong class="mono">{{ s.code }}</strong><br><small>{{ s.title }}</small></td>
+          <td class="mono">{{ s.event_code }}</td>
+          <td>{{ s.room }}</td>
+          <td class="mono">{{ s.checked_in_count }} / {{ s.max_seats }}</td>
+          <td>
+            <select class="ses-edit-status" data-session-id="{{ s.id }}">
+              <option value="open" {{ 'selected' if s.status == 'open' else '' }}>open</option>
+              <option value="scheduled" {{ 'selected' if s.status == 'scheduled' else '' }}>scheduled</option>
+              <option value="closed" {{ 'selected' if s.status == 'closed' else '' }}>closed</option>
+            </select>
+          </td>
+          <td style="width: 110px;">
+            <input type="number" class="ses-edit-seats" data-session-id="{{ s.id }}" min="{{ [1, s.checked_in_count]|max }}" max="5000" value="{{ s.max_seats }}">
+          </td>
+          <td>
+            <button type="button" class="btn btn-secondary btn-sm save-session-btn" data-session-id="{{ s.id }}">Update</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Participant Codes Table -->
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">Issued Short-Lived Participant Codes</h2>
+    <span class="badge badge-neutral">Latest {{ codes|length }}</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Event</th>
+          <th>Student ID</th>
+          <th>Dept / Batch</th>
+          <th>Live Expiry</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in codes %}
+        <tr>
+          <td class="mono"><strong>{{ c.code }}</strong></td>
+          <td class="mono">{{ c.event_code }}</td>
+          <td><strong class="mono">{{ c.student_ref }}</strong></td>
+          <td>{{ c.department }} / {{ c.batch }}</td>
+          <td>
+            <span class="badge {{ 'badge-success' if c.effective_status == 'active' else 'badge-danger' }}"
+                  data-expires-at="{{ c.expires_at }}"
+                  data-base-status="{{ c.status }}">
+              {{ c.effective_status|upper }}
+            </span>
+          </td>
+          <td class="mono">{{ c.status }}</td>
+          <td>
+            {% if c.status == 'active' %}
+            <button type="button" class="btn btn-danger btn-sm revoke-code-btn" data-code="{{ c.code }}">Revoke</button>
+            {% else %}
+            <span style="color:var(--muted); font-size:0.8rem;">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Password Reset Assistance -->
+<section class="card" style="margin-top: 1.5rem;">
+  <div class="card-header">
+    <h2 class="card-title">Password Reset Help Desk</h2>
+    <span class="badge badge-info">10-Min Single-Use</span>
+  </div>
+  <form id="org-reset-form" class="form-row">
+    <div class="form-group">
+      <label for="reset-username">Account Username</label>
+      <input type="text" id="reset-username" name="username" placeholder="e.g. student_01, kiosk_a" required>
+    </div>
+    <button type="submit" class="btn btn-secondary">Generate Reset Link</button>
+  </form>
+  <div id="org-reset-result" style="display:none; margin-top:0.85rem;" class="alert alert-info"></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const feedback = document.getElementById("org-feedback");
+  function showMsg(msg, tone) {
+    feedback.style.display = "block";
+    feedback.className = "alert alert-" + tone;
+    feedback.textContent = msg;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // Prefill default start/end times for convenience
+  const now = new Date();
+  const later = new Date(now.getTime() + 2 * 3600 * 1000);
+  const toLocalInput = (d) => d.toISOString().slice(0, 16);
+  const startEl = document.getElementById("ses-start");
+  const endEl = document.getElementById("ses-end");
+  if (startEl && !startEl.value) startEl.value = toLocalInput(now);
+  if (endEl && !endEl.value) endEl.value = toLocalInput(later);
+
+  document.querySelectorAll(".ttl-preset").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.getElementById("code-ttl").value = btn.getAttribute("data-ttl");
+    });
+  });
+
+  function postJson(url, payload, method) {
+    return fetch(url, {
+      method: method || "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": window.EventSync.getCsrfToken(),
+      },
+      body: JSON.stringify(payload),
+    }).then((r) => r.json().then((d) => ({ ok: r.ok, data: d })));
+  }
+
+  document.getElementById("create-event-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    postJson("/api/events", Object.fromEntries(fd.entries())).then((res) => {
+      if (res.ok) {
+        showMsg("Created event " + res.data.event.code + ". Reloading...", "success");
+        setTimeout(() => location.reload(), 650);
+      } else {
+        showMsg(res.data.error || "Failed to create event.", "danger");
+      }
+    });
+  });
+
+  document.getElementById("create-session-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    postJson("/api/sessions", Object.fromEntries(fd.entries())).then((res) => {
+      if (res.ok) {
+        showMsg("Created session " + res.data.session.code + ". Reloading...", "success");
+        setTimeout(() => location.reload(), 650);
+      } else {
+        showMsg(res.data.error || "Failed to create session.", "danger");
+      }
+    });
+  });
+
+  document.getElementById("issue-code-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    postJson("/api/codes", Object.fromEntries(fd.entries())).then((res) => {
+      if (res.ok) {
+        const pc = res.data.participant_code;
+        showMsg("Issued code " + pc.code + " for " + pc.student_ref + " (" + pc.seconds_remaining + "s TTL). Reloading...", "success");
+        setTimeout(() => location.reload(), 700);
+      } else {
+        showMsg(res.data.error || "Failed to issue code.", "danger");
+      }
+    });
+  });
+
+  document.querySelectorAll(".save-session-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const sid = btn.getAttribute("data-session-id");
+      const statusVal = document.querySelector('.ses-edit-status[data-session-id="' + sid + '"]').value;
+      const seatsVal = document.querySelector('.ses-edit-seats[data-session-id="' + sid + '"]').value;
+      postJson("/api/sessions/" + sid, { status: statusVal, max_seats: seatsVal }, "PATCH").then((res) => {
+        if (res.ok) {
+          showMsg("Updated session " + res.data.session.code + ".", "success");
+        } else {
+          showMsg(res.data.error || "Update rejected.", "danger");
+        }
+      });
+    });
+  });
+
+  document.querySelectorAll(".revoke-code-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const code = btn.getAttribute("data-code");
+      postJson("/api/codes/" + encodeURIComponent(code) + "/revoke", { reason: "Revoked via Organizer Console" }).then((res) => {
+        if (res.ok) {
+          showMsg("Revoked code " + code + ". Reloading...", "warning");
+          setTimeout(() => location.reload(), 650);
+        } else {
+          showMsg(res.data.error || "Failed to revoke code.", "danger");
+        }
+      });
+    });
+  });
+
+  document.getElementById("org-reset-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    const uname = document.getElementById("reset-username").value.trim().toLowerCase();
+    const out = document.getElementById("org-reset-result");
+    postJson("/api/users/" + encodeURIComponent(uname) + "/reset-token", {}).then((res) => {
+      out.style.display = "block";
+      if (res.ok) {
+        out.className = "alert alert-success";
+        out.innerHTML =
+          "Reset link for <strong>" + res.data.username + "</strong> (valid " + res.data.expires_in_minutes + "m): " +
+          '<a class="mono" href="' + res.data.reset_path + '">' + res.data.reset_path + "</a>";
+      } else {
+        out.className = "alert alert-danger";
+        out.textContent = res.data.error || "Unable to issue reset link.";
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}{{ app_title }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body data-authenticated="{{ '1' if current_user else '0' }}" data-stale-threshold="{{ stale_threshold|default(25) }}">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('main.dashboard') if current_user else url_for('auth.login') }}">
+        <span class="brand-mark">ES</span>
+        <span>EventSync <small style="font-weight:400; color:#94a3b8;">Live Workshop Check-In</small></span>
+      </a>
+
+      {% if current_user %}
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="{{ url_for('main.dashboard') }}" class="{{ 'active' if request.endpoint == 'main.dashboard' else '' }}">Live Board</a>
+        {% if current_user.role in ('volunteer', 'organizer') %}
+        <a href="{{ url_for('main.kiosk') }}" class="{{ 'active' if request.endpoint == 'main.kiosk' else '' }}">Volunteer Kiosk</a>
+        {% endif %}
+        {% if current_user.role in ('participant', 'organizer') %}
+        <a href="{{ url_for('main.participant_portal') }}" class="{{ 'active' if request.endpoint == 'main.participant_portal' else '' }}">Participant Pass</a>
+        {% endif %}
+        {% if current_user.role == 'organizer' %}
+        <a href="{{ url_for('main.organizer_console') }}" class="{{ 'active' if request.endpoint == 'main.organizer_console' else '' }}">Organizer Console</a>
+        <a href="{{ url_for('main.audit_history') }}" class="{{ 'active' if request.endpoint == 'main.audit_history' else '' }}">Audit History</a>
+        {% endif %}
+      </nav>
+
+      <div class="topbar-status">
+        <span id="live-pill" class="live-pill reconnecting">
+          <span class="live-dot"></span>
+          <span id="live-label">Connecting...</span>
+        </span>
+        <span id="last-sync-text" class="last-sync">Last update: pending</span>
+        <span class="role-chip">{{ current_user.username }} · {{ current_user.role }}</span>
+        <a href="{{ url_for('auth.change_password') }}" class="btn btn-secondary btn-sm">Password</a>
+        <form action="{{ url_for('auth.logout') }}" method="POST" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-secondary btn-sm">Sign Out</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if current_user %}
+  <div id="stale-banner" class="stale-banner" role="alert">
+    <div class="stale-banner-inner">
+      <div>
+        <strong>Connection Disconnected / Stale Data:</strong>
+        <span id="stale-reason">Live updates paused; displayed counts may not reflect the latest server state.</span>
+      </div>
+      <button id="reconnect-sse-btn" type="button" class="btn btn-secondary btn-sm">Reconnect &amp; Sync</button>
+    </div>
+  </div>
+  {% endif %}
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='js/realtime.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

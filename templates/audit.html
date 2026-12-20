@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Audit History · {{ app_title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Immutable Audit History</h1>
+    <p class="subtitle">Tracks every accepted and rejected state change with actor, timestamp, old/new state, and reason.</p>
+  </div>
+  <a href="{{ url_for('main.organizer_console') }}" class="btn btn-secondary">Back to Organizer</a>
+</div>
+
+<!-- Server-Side Filter Form -->
+<section class="card" style="margin-bottom: 1.5rem;">
+  <form method="GET" action="{{ url_for('main.audit_history') }}" class="form-row">
+    <div class="form-group">
+      <label for="result">Outcome</label>
+      <select id="result" name="result">
+        <option value="">All Outcomes</option>
+        <option value="accepted" {{ 'selected' if result_filter == 'accepted' else '' }}>Accepted</option>
+        <option value="rejected" {{ 'selected' if result_filter == 'rejected' else '' }}>Rejected</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="action">Action</label>
+      <select id="action" name="action">
+        <option value="">All Actions</option>
+        {% for act in distinct_actions %}
+        <option value="{{ act }}" {{ 'selected' if action_filter == act else '' }}>{{ act }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="actor">Actor Username</label>
+      <input type="text" id="actor" name="actor" value="{{ actor_filter }}" placeholder="e.g. kiosk_a">
+    </div>
+    <div class="form-group" style="flex: 2 1 220px;">
+      <label for="q">Search Entity / Reason / State</label>
+      <input type="text" id="q" name="q" value="{{ search_query }}" placeholder="e.g. CHK-, expired, capacity">
+    </div>
+    <div style="display:flex; gap:0.5rem;">
+      <button type="submit" class="btn btn-primary">Filter</button>
+      <a href="{{ url_for('main.audit_history') }}" class="btn btn-secondary">Clear</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="table-wrap">
+    {% if entries %}
+    <table>
+      <thead>
+        <tr>
+          <th>Timestamp (UTC)</th>
+          <th>Result</th>
+          <th>Actor</th>
+          <th>Action / Entity</th>
+          <th>Old State</th>
+          <th>New State</th>
+          <th>Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in entries %}
+        <tr>
+          <td class="mono" style="white-space: nowrap;">{{ e.occurred_at }}</td>
+          <td>
+            <span class="badge {{ 'badge-success' if e.result == 'accepted' else 'badge-danger' }}">
+              {{ e.result|upper }}
+            </span>
+          </td>
+          <td><strong>{{ e.actor_username }}</strong><br><small class="mono">{{ e.actor_role }}</small></td>
+          <td><strong class="mono">{{ e.action }}</strong><br><small class="mono">{{ e.entity_type }}:{{ e.entity_id }}</small></td>
+          <td>
+            {% if e.old_state is not none %}
+            <pre class="state-json">{{ e.old_state | tojson(indent=2) }}</pre>
+            {% else %}
+            <span style="color:var(--muted);">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if e.new_state is not none %}
+            <pre class="state-json">{{ e.new_state | tojson(indent=2) }}</pre>
+            {% else %}
+            <span style="color:var(--muted);">—</span>
+            {% endif %}
+          </td>
+          <td>{{ e.reason or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+      <h3>No audit entries match your filters</h3>
+      <p>Try clearing one or more filter criteria.</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

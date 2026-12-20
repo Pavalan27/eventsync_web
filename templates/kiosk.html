@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Volunteer Kiosk · {{ app_title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Volunteer Check-In Kiosk</h1>
+    <p class="subtitle">Submit short-lived participant codes with retry-safe Idempotency-Key protection.</p>
+  </div>
+  <a href="{{ url_for('main.dashboard') }}" class="btn btn-secondary">View Live Board</a>
+</div>
+
+<div class="grid grid-2" style="align-items: start;">
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">Scan / Enter Participant Code</h2>
+      <span class="badge badge-success">Idempotent</span>
+    </div>
+
+    <div id="kiosk-feedback" style="display:none;" class="alert" role="status"></div>
+
+    <form id="kiosk-checkin-form">
+      <div class="form-group" style="margin-bottom: 0.85rem;">
+        <label for="kiosk-label">Kiosk Desk Identifier</label>
+        <input type="text" id="kiosk-label" name="kiosk_label" value="{{ user.username|upper }}-DESK" maxlength="40" required>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 0.85rem;">
+        <label for="kiosk-session">Target Workshop Session</label>
+        <select id="kiosk-session" name="session_id" required>
+          {% for s in sessions %}
+          {% set sd = s.to_dict() %}
+          <option value="{{ sd.id }}">
+            {{ sd.code }} — {{ sd.title }} ({{ sd.checked_in_count }}/{{ sd.max_seats }} seats, {{ sd.status|upper }})
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 0.85rem;">
+        <label for="kiosk-code">Participant Code</label>
+        <input type="text" id="kiosk-code" name="participant_code" class="mono" style="text-transform: uppercase; font-size: 1.1rem;" placeholder="CHK-XXXXXX" required autocomplete="off">
+      </div>
+
+      <div class="form-group" style="margin-bottom: 1rem;">
+        <label for="kiosk-idem-display">Current Submission Idempotency-Key (Retry-Safe)</label>
+        <div style="display:flex; gap:0.5rem;">
+          <input type="text" id="kiosk-idem-display" class="mono" readonly style="background: var(--surface-alt); font-size: 0.8rem;">
+          <button type="button" id="regen-idem-btn" class="btn btn-secondary btn-sm">New Key</button>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:0.65rem;">
+        <button type="submit" id="kiosk-submit-btn" class="btn btn-primary" style="flex:1;">Confirm Check-In</button>
+        <button type="button" id="kiosk-retry-btn" class="btn btn-secondary" title="Re-send exact same Idempotency-Key to demonstrate safe retry">Simulate Retry</button>
+      </div>
+    </form>
+
+    {% if active_codes %}
+    <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+      <div style="font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 0.5rem;">
+        Active Sample Codes (click to fill):
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
+        {% for c in active_codes %}
+        <button type="button" class="code-pill quick-fill-code" data-code="{{ c.code }}">
+          {{ c.code }} ({{ c.student_ref }})
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">Live Desk Check-In Feed</h2>
+      <span class="badge badge-info">Auto-Synced</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Ref</th>
+            <th>Session</th>
+            <th>Student</th>
+            <th>Kiosk</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody id="live-recent-checkins">
+          {% if recent_checkins %}
+            {% for c in recent_checkins %}
+            <tr>
+              <td class="mono">{{ c.checkin_ref }}</td>
+              <td class="mono">{{ c.session_code }}</td>
+              <td><strong class="mono">{{ c.student_ref }}</strong></td>
+              <td>{{ c.kiosk_label }}</td>
+              <td class="mono">{{ c.checked_in_at }}</td>
+            </tr>
+            {% endfor %}
+          {% else %}
+            <tr><td colspan="5" style="color:var(--muted);">No check-ins recorded yet.</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("kiosk-checkin-form");
+  const codeInput = document.getElementById("kiosk-code");
+  const sessionSelect = document.getElementById("kiosk-session");
+  const kioskLabelInput = document.getElementById("kiosk-label");
+  const idemDisplay = document.getElementById("kiosk-idem-display");
+  const feedback = document.getElementById("kiosk-feedback");
+  const regenBtn = document.getElementById("regen-idem-btn");
+  const retryBtn = document.getElementById("kiosk-retry-btn");
+
+  function resetIdemKey() {
+    idemDisplay.value = window.EventSync.uuidv4();
+  }
+  resetIdemKey();
+
+  codeInput.addEventListener("input", function () {
+    // Typing a new code rotates the idempotency key so a new scan gets a new key,
+    // while double-clicking Submit or clicking Simulate Retry reuses the same key.
+    resetIdemKey();
+  });
+  sessionSelect.addEventListener("change", resetIdemKey);
+  regenBtn.addEventListener("click", resetIdemKey);
+
+  document.querySelectorAll(".quick-fill-code").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      codeInput.value = btn.getAttribute("data-code");
+      resetIdemKey();
+      codeInput.focus();
+    });
+  });
+
+  function showFeedback(message, tone) {
+    feedback.style.display = "block";
+    feedback.className = "alert alert-" + tone;
+    feedback.textContent = message;
+  }
+
+  function submitCheckin() {
+    const payload = {
+      session_id: sessionSelect.value,
+      participant_code: codeInput.value.trim().toUpperCase(),
+      kiosk_label: kioskLabelInput.value.trim() || "KIOSK-WEB",
+    };
+    const idemKey = idemDisplay.value;
+
+    fetch("/api/checkins", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": window.EventSync.getCsrfToken(),
+        "Idempotency-Key": idemKey,
+      },
+      body: JSON.stringify(payload),
+    })
+      .then(function (resp) {
+        return resp.json().then(function (data) {
+          return { status: resp.status, data: data };
+        });
+      })
+      .then(function (res) {
+        if (res.status >= 200 && res.status < 300) {
+          const replayNote = res.data.idempotent_replay ? " [Idempotent Replay - 0 Double Count]" : "";
+          showFeedback(res.data.message + replayNote, "success");
+        } else {
+          const replayNote = res.data.idempotent_replay ? " [Cached Idempotent Outcome]" : "";
+          showFeedback((res.data.error || "Check-in rejected.") + replayNote, "danger");
+        }
+      })
+      .catch(function () {
+        showFeedback("Network error while submitting check-in. You may safely retry with the same Idempotency-Key.", "warning");
+      });
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    submitCheckin();
+  });
+
+  retryBtn.addEventListener("click", function () {
+    if (!codeInput.value.trim()) {
+      showFeedback("Enter a participant code first, then submit and click Simulate Retry.", "info");
+      return;
+    }
+    submitCheckin();
+  });
+})();
+</script>
+{% endblock %}
